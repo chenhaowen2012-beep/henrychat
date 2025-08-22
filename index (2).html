@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>实时聊天房间</title>
+    <!-- 引入Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入Font Awesome -->
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    
+    <!-- 配置Tailwind自定义颜色和字体 -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#4F46E5', // 主色调：靛蓝色，传达信任和沟通感
+                        secondary: '#10B981', // 辅助色：绿色，用于成功状态和按钮
+                        dark: '#1E293B',    // 深色：用于背景
+                        light: '#F8FAFC'    // 浅色：用于文本和卡片背景
+                    },
+                    fontFamily: {
+                        inter: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    
+    <!-- 自定义工具类 -->
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .chat-bubble-left {
+                border-radius: 18px 18px 18px 0;
+            }
+            .chat-bubble-right {
+                border-radius: 18px 18px 0 18px;
+            }
+            .animate-float {
+                animation: float 6s ease-in-out infinite;
+            }
+            @keyframes float {
+                0% { transform: translateY(0px); }
+                50% { transform: translateY(-10px); }
+                100% { transform: translateY(0px); }
+            }
+        }
+    </style>
+</head>
+<body class="font-inter bg-gradient-to-br from-dark to-slate-800 text-light min-h-screen flex flex-col">
+    <!-- 顶部导航栏 -->
+    <header class="bg-dark/80 backdrop-blur-md shadow-lg sticky top-0 z-50 transition-all duration-300">
+        <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center space-x-2">
+                <i class="fa fa-comments text-primary text-2xl"></i>
+                <h1 class="text-xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent" data-i18n="app.title">实时聊天</h1>
+            </div>
+            
+            <!-- 语言切换器 -->
+            <div class="mr-4 relative">
+                <button id="language-btn" class="flex items-center space-x-1 text-sm text-gray-300 hover:text-white transition-colors">
+                    <i class="fa fa-globe"></i>
+                    <span id="current-language">简体中文</span>
+                    <i class="fa fa-chevron-down text-xs"></i>
+                </button>
+                <div id="language-dropdown" class="absolute right-0 mt-2 w-36 bg-slate-800 rounded-lg shadow-xl py-1 hidden z-50">
+                    <a href="#" class="language-option block px-4 py-2 text-sm hover:bg-primary/20 transition-colors" data-lang="zh-CN">简体中文</a>
+                    <a href="#" class="language-option block px-4 py-2 text-sm hover:bg-primary/20 transition-colors" data-lang="zh-TW">繁体中文</a>
+                    <a href="#" class="language-option block px-4 py-2 text-sm hover:bg-primary/20 transition-colors" data-lang="en">English</a>
+                </div>
+            </div>
+            
+            <div id="user-info" class="hidden items-center space-x-2">
+                <span id="display-name" class="font-medium"></span>
+                <span id="room-id-display" class="text-xs bg-primary/20 px-2 py-1 rounded-full" data-i18n="room.display"></span>
+                <button id="leave-room" class="text-gray-300 hover:text-red-400 transition-colors">
+                    <i class="fa fa-sign-out"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-grow container mx-auto px-4 py-6 flex flex-col md:flex-row gap-6">
+        <!-- 登录/房间选择面板 -->
+        <section id="login-panel" class="w-full md:w-1/3 lg:w-1/4 bg-slate-800/50 backdrop-blur-sm rounded-2xl shadow-xl p-6 transition-all duration-500 transform">
+            <div class="text-center mb-6">
+                <h2 class="text-2xl font-bold mb-2" data-i18n="login.title">加入聊天</h2>
+                <p class="text-gray-400" data-i18n="login.subtitle">连接朋友，畅所欲言</p>
+            </div>
+            
+            <div class="space-y-4">
+                <div>
+                    <label for="username" class="block text-sm font-medium text-gray-300 mb-1" data-i18n="login.username">用户名</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
+                            <i class="fa fa-user"></i>
+                        </span>
+                        <input type="text" id="username" placeholder="请输入你的名字" 
+                            class="w-full pl-10 pr-4 py-2 rounded-lg bg-slate-700/50 border border-slate-600 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
+                            data-i18n-placeholder="login.username_placeholder">
+                    </div>
+                </div>
+                
+                <div class="pt-2 space-y-3">
+                    <button id="create-room" class="w-full bg-primary hover:bg-primary/90 text-white font-medium py-2.5 px-4 rounded-lg transition-all duration-300 transform hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-2 shadow-lg shadow-primary/20">
+                        <i class="fa fa-plus-circle"></i>
+                        <span data-i18n="login.create_room">创建房间</span>
+                    </button>
+                    
+                    <button id="join-room-btn" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-medium py-2.5 px-4 rounded-lg transition-all duration-300 transform hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-2">
+                        <i class="fa fa-sign-in"></i>
+                        <span data-i18n="login.join_room">加入房间</span>
+                    </button>
+                </div>
+                
+                <!-- 房间代码输入框 (默认隐藏) -->
+                <div id="room-code-input" class="hidden pt-2">
+                    <label for="room-code" class="block text-sm font-medium text-gray-300 mb-1" data-i18n="login.room_code">房间代码</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
+                            <i class="fa fa-key"></i>
+                        </span>
+                        <input type="text" id="room-code" placeholder="请输入房间代码" 
+                            class="w-full pl-10 pr-4 py-2 rounded-lg bg-slate-700/50 border border-slate-600 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
+                            data-i18n-placeholder="login.room_code_placeholder">
+                    </div>
+                    <div class="flex gap-2 mt-3">
+                        <button id="confirm-join" class="flex-1 bg-secondary hover:bg-secondary/90 text-white font-medium py-2 px-4 rounded-lg transition-all"
+                            data-i18n="login.confirm">确认</button>
+                        <button id="cancel-join" class="flex-1 bg-slate-600 hover:bg-slate-500 text-white font-medium py-2 px-4 rounded-lg transition-all"
+                            data-i18n="login.cancel">取消</button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 装饰元素 -->
+            <div class="absolute -bottom-6 -right-6 w-24 h-24 bg-primary/20 rounded-full blur-2xl"></div>
+            <div class="absolute -top-6 -left-6 w-20 h-20 bg-secondary/20 rounded-full blur-2xl"></div>
+        </section>
+
+        <!-- 聊天面板 (默认隐藏) -->
+        <section id="chat-panel" class="w-full md:w-2/3 lg:w-3/4 hidden">
+            <div class="flex flex-col h-full bg-slate-800/50 backdrop-blur-sm rounded-2xl shadow-xl overflow-hidden">
+                <!-- 房间信息 -->
+                <div class="p-4 border-b border-slate-700 flex justify-between items-center">
+                    <div class="flex items-center gap-2">
+                        <i class="fa fa-users text-primary"></i>
+                        <h2 class="font-bold" data-i18n="chat.room_title">聊天房间</h2>
+                        <span id="current-room-id" class="text-xs bg-primary/20 px-2 py-0.5 rounded-full"></span>
+                    </div>
+                    <button id="copy-room-id" class="text-sm text-gray-300 hover:text-primary transition-colors flex items-center gap-1"
+                        data-i18n="chat.copy_room_id">
+                        <i class="fa fa-copy"></i>
+                        <span>复制房间号</span>
+                    </button>
+                </div>
+                
+                <!-- 聊天消息区域 -->
+                <div id="messages-container" class="flex-grow p-4 overflow-y-auto space-y-4">
+                    <div class="text-center text-gray-500 text-sm py-4">
+                        <p data-i18n="chat.start_chat">开始聊天吧！</p>
+                    </div>
+                    <!-- 消息会动态添加到这里 -->
+                </div>
+                
+                <!-- 输入区域 -->
+                <div class="p-4 border-t border-slate-700">
+                    <div class="flex gap-2">
+                        <input type="text" id="message-input" placeholder="输入消息..." 
+                            class="flex-grow px-4 py-2.5 rounded-lg bg-slate-700/50 border border-slate-600 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
+                            data-i18n-placeholder="chat.message_placeholder">
+                        <button id="send-message" class="bg-primary hover:bg-primary/90 text-white p-3 rounded-lg transition-all duration-300 transform hover:scale-[1.05] active:scale-[0.95]">
+                            <i class="fa fa-paper-plane"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- 通知组件 -->
+    <div id="notification" class="fixed bottom-6 right-6 px-4 py-3 rounded-lg shadow-lg transform translate-y-20 opacity-0 transition-all duration-500 flex items-center gap-3 z-50"></div>
+
+    <footer class="bg-dark/50 backdrop-blur-sm py-4 text-center text-gray-500 text-sm">
+        <p data-i18n="footer.copyright">实时聊天房间 &copy; 2023</p>
+    </footer>
+
+    <script>
+        // 语言翻译数据
+        const translations = {
+            "zh-CN": {
+                "app.title": "实时聊天",
+                "login.title": "加入聊天",
+                "login.subtitle": "连接朋友，畅所欲言",
+                "login.username": "用户名",
+                "login.username_placeholder": "请输入你的名字",
+                "login.create_room": "创建房间",
+                "login.join_room": "加入房间",
+                "login.room_code": "房间代码",
+                "login.room_code_placeholder": "请输入房间代码",
+                "login.confirm": "确认",
+                "login.cancel": "取消",
+                "chat.room_title": "聊天房间",
+                "chat.copy_room_id": "复制房间号",
+                "chat.start_chat": "开始聊天吧！",
+                "chat.message_placeholder": "输入消息...",
+                "room.display": "房间: {{roomId}}",
+                "notifications.enter_room": "成功加入房间 {{roomId}}",
+                "notifications.leave_room": "已离开房间",
+                "notifications.copy_success": "房间号已复制",
+                "notifications.copy_failed": "复制失败，请手动复制",
+                "errors.enter_username": "请输入用户名",
+                "errors.enter_room_code": "请输入房间代码",
+                "errors.room_not_exist": "房间不存在",
+                "errors.username_exists": "该用户名已在房间中",
+                "system.joined": "{{user}} 加入了房间",
+                "system.left": "{{user}} 离开了房间",
+                "footer.copyright": "实时聊天房间 &copy; 2023"
+            },
+            "zh-TW": {
+                "app.title": "即時聊天",
+                "login.title": "加入聊天",
+                "login.subtitle": "連接朋友，暢所欲言",
+                "login.username": "用戶名",
+                "login.username_placeholder": "請輸入你的名字",
+                "login.create_room": "創建房間",
+                "login.join_room": "加入房間",
+                "login.room_code": "房間代碼",
+                "login.room_code_placeholder": "請輸入房間代碼",
+                "login.confirm": "確認",
+                "login.cancel": "取消",
+                "chat.room_title": "聊天房間",
+                "chat.copy_room_id": "複製房間號",
+                "chat.start_chat": "開始聊天吧！",
+                "chat.message_placeholder": "輸入消息...",
+                "room.display": "房間: {{roomId}}",
+                "notifications.enter_room": "成功加入房間 {{roomId}}",
+                "notifications.leave_room": "已離開房間",
+                "notifications.copy_success": "房間號已複製",
+                "notifications.copy_failed": "複製失敗，請手動複製",
+                "errors.enter_username": "請輸入用戶名",
+                "errors.enter_room_code": "請輸入房間代碼",
+                "errors.room_not_exist": "房間不存在",
+                "errors.username_exists": "該用戶名已在房間中",
+                "system.joined": "{{user}} 加入了房間",
+                "system.left": "{{user}} 離開了房間",
+                "footer.copyright": "即時聊天房間 &copy; 2023"
+            },
+            "en": {
+                "app.title": "Real-time Chat",
+                "login.title": "Join Chat",
+                "login.subtitle": "Connect with friends, chat freely",
+                "login.username": "Username",
+                "login.username_placeholder": "Please enter your name",
+                "login.create_room": "Create Room",
+                "login.join_room": "Join Room",
+                "login.room_code": "Room Code",
+                "login.room_code_placeholder": "Please enter room code",
+                "login.confirm": "Confirm",
+                "login.cancel": "Cancel",
+                "chat.room_title": "Chat Room",
+                "chat.copy_room_id": "Copy Room ID",
+                "chat.start_chat": "Start chatting!",
+                "chat.message_placeholder": "Type a message...",
+                "room.display": "Room: {{roomId}}",
+                "notifications.enter_room": "Successfully joined room {{roomId}}",
+                "notifications.leave_room": "Left the room",
+                "notifications.copy_success": "Room ID copied",
+                "notifications.copy_failed": "Copy failed, please copy manually",
+                "errors.enter_username": "Please enter username",
+                "errors.enter_room_code": "Please enter room code",
+                "errors.room_not_exist": "Room does not exist",
+                "errors.username_exists": "This username is already in the room",
+                "system.joined": "{{user}} joined the room",
+                "system.left": "{{user}} left the room",
+                "footer.copyright": "Real-time Chat Room &copy; 2023"
+            }
+        };
+
+        // 当前语言
+        let currentLang = "zh-CN";
+        
+        // 更新页面语言
+        function updateLanguage(lang) {
+            if (!translations[lang]) return;
+            
+            currentLang = lang;
+            document.documentElement.lang = lang;
+            
+            // 更新语言按钮显示
+            const langNames = {
+                "zh-CN": "简体中文",
+                "zh-TW": "繁体中文",
+                "en": "English"
+            };
+            document.getElementById("current-language").textContent = langNames[lang];
+            
+            // 翻译所有带data-i18n属性的元素
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                let translation = translations[lang][key] || key;
+                
+                // 处理包含变量的翻译
+                if (translation.includes('{{')) {
+                    if (key === 'room.display' && currentRoom) {
+                        translation = translation.replace('{{roomId}}', currentRoom);
+                    }
+                }
+                
+                el.textContent = translation;
+            });
+            
+            // 翻译占位符
+            document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+                const key = el.getAttribute('data-i18n-placeholder');
+                el.placeholder = translations[lang][key] || key;
+            });
+            
+            // 如果已经在房间中，更新相关元素
+            if (currentRoom) {
+                roomIdDisplay.textContent = translations[lang]["room.display"].replace('{{roomId}}', currentRoom);
+            }
+        }
+
+        // DOM元素
+        const loginPanel = document.getElementById('login-panel');
+        const chatPanel = document.getElementById('chat-panel');
+        const usernameInput = document.getElementById('username');
+        const createRoomBtn = document.getElementById('create-room');
+        const joinRoomBtn = document.getElementById('join-room-btn');
+        const roomCodeInput = document.getElementById('room-code-input');
+        const roomCode = document.getElementById('room-code');
+        const confirmJoinBtn = document.getElementById('confirm-join');
+        const cancelJoinBtn = document.getElementById('cancel-join');
+        const messagesContainer = document.getElementById('messages-container');
+        const messageInput = document.getElementById('message-input');
+        const sendMessageBtn = document.getElementById('send-message');
+        const currentRoomId = document.getElementById('current-room-id');
+        const userInfo = document.getElementById('user-info');
+        const displayName = document.getElementById('display-name');
+        const roomIdDisplay = document.getElementById('room-id-display');
+        const leaveRoomBtn = document.getElementById('leave-room');
+        const copyRoomIdBtn = document.getElementById('copy-room-id');
+        const notification = document.getElementById('notification');
+        const languageBtn = document.getElementById('language-btn');
+        const languageDropdown = document.getElementById('language-dropdown');
+        const languageOptions = document.querySelectorAll('.language-option');
+
+        // 应用状态
+        let currentUser = '';
+        let currentRoom = '';
+        let rooms = {}; // 存储所有房间的模拟数据结构
+
+        // 显示通知
+        function showNotification(messageKey, isError = false, data = {}) {
+            notification.textContent = '';
+            notification.classList.remove('bg-green-500', 'bg-red-500', 'translate-y-20', 'opacity-0');
+            notification.classList.add(isError ? 'bg-red-500' : 'bg-green-500');
+            
+            // 获取翻译并替换变量
+            let message = translations[currentLang][messageKey] || messageKey;
+            Object.keys(data).forEach(key => {
+                message = message.replace(`{{${key}}}`, data[key]);
+            });
+            
+            // 添加图标和消息
+            const icon = document.createElement('i');
+            icon.className = isError ? 'fa fa-exclamation-circle' : 'fa fa-check-circle';
+            notification.appendChild(icon);
+            
+            const text = document.createTextNode(message);
+            notification.appendChild(text);
+            
+            // 显示通知
+            notification.classList.remove('translate-y-20', 'opacity-0');
+            
+            // 3秒后隐藏
+            setTimeout(() => {
+                notification.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        // 生成随机房间号 (6位数字)
+        function generateRoomId() {
+            return Math.floor(100000 + Math.random() * 900000).toString();
+        }
+
+        // 创建房间
+        function createRoom() {
+            const username = usernameInput.value.trim();
+            if (!username) {
+                showNotification('errors.enter_username', true);
+                usernameInput.focus();
+                return;
+            }
+            
+            currentUser = username;
+            currentRoom = generateRoomId();
+            
+            // 初始化房间
+            rooms[currentRoom] = {
+                users: [username],
+                messages: []
+            };
+            
+            enterRoom();
+        }
+
+        // 加入房间
+        function joinRoom() {
+            const username = usernameInput.value.trim();
+            const roomId = roomCode.value.trim();
+            
+            if (!username) {
+                showNotification('errors.enter_username', true);
+                usernameInput.focus();
+                return;
+            }
+            
+            if (!roomId) {
+                showNotification('errors.enter_room_code', true);
+                roomCode.focus();
+                return;
+            }
+            
+            // 检查房间是否存在
+            if (!rooms[roomId]) {
+                showNotification('errors.room_not_exist', true);
+                return;
+            }
+            
+            // 检查用户名是否已存在
+            if (rooms[roomId].users.includes(username)) {
+                showNotification('errors.username_exists', true);
+                return;
+            }
+            
+            currentUser = username;
+            currentRoom = roomId;
+            
+            // 添加用户到房间
+            rooms[currentRoom].users.push(username);
+            
+            enterRoom();
+        }
+
+        // 进入房间
+        function enterRoom() {
+            // 更新UI
+            loginPanel.classList.add('hidden');
+            chatPanel.classList.remove('hidden');
+            currentRoomId.textContent = currentRoom;
+            displayName.textContent = currentUser;
+            roomIdDisplay.textContent = translations[currentLang]["room.display"].replace('{{roomId}}', currentRoom);
+            userInfo.classList.remove('hidden');
+            userInfo.classList.add('flex');
+            
+            // 显示系统消息
+            addSystemMessage('system.joined', { user: currentUser });
+            
+            // 加载历史消息
+            loadMessages();
+            
+            // 自动聚焦到输入框
+            messageInput.focus();
+            
+            showNotification('notifications.enter_room', false, { roomId: currentRoom });
+        }
+
+        // 添加系统消息
+        function addSystemMessage(messageKey, data = {}) {
+            let message = translations[currentLang][messageKey] || messageKey;
+            Object.keys(data).forEach(key => {
+                message = message.replace(`{{${key}}}`, data[key]);
+            });
+            
+            // 添加到房间消息列表
+            if (rooms[currentRoom]) {
+                rooms[currentRoom].messages.push({
+                    user: 'system',
+                    text: message,
+                    isSystem: true,
+                    timestamp: new Date()
+                });
+            }
+            
+            // 显示消息
+            addMessage('system', message, true);
+        }
+
+        // 加载历史消息
+        function loadMessages() {
+            if (rooms[currentRoom] && rooms[currentRoom].messages) {
+                messagesContainer.innerHTML = '';
+                rooms[currentRoom].messages.forEach(msg => {
+                    addMessage(msg.user, msg.text, msg.isSystem);
+                });
+            }
+        }
+
+        // 添加消息到聊天窗口
+        function addMessage(user, text, isSystem = false) {
+            const messageDiv = document.createElement('div');
+            messageDiv.classList.add('flex', 'items-end', 'gap-2', 'py-1');
+            
+            // 头像
+            const avatar = document.createElement('div');
+            avatar.classList.add('w-8', 'h-8', 'rounded-full', 'flex', 'items-center', 'justify-center', 'text-xs', 'font-bold');
+            
+            // 消息气泡
+            const bubble = document.createElement('div');
+            bubble.classList.add('max-w-[80%]', 'px-4', 'py-2.5');
+            
+            // 用户名
+            const usernameSpan = document.createElement('span');
+            usernameSpan.classList.add('font-medium', 'text-xs', 'mb-1', 'block');
+            
+            // 消息内容
+            const textSpan = document.createElement('span');
+            textSpan.textContent = text;
+            
+            // 系统消息样式
+            if (isSystem) {
+                messageDiv.classList.add('justify-center');
+                avatar.classList.add('hidden');
+                bubble.classList.add('bg-slate-700/50', 'text-gray-300', 'rounded-full', 'text-center');
+                usernameSpan.classList.add('hidden');
+            } 
+            // 自己发送的消息
+            else if (user === currentUser) {
+                messageDiv.classList.add('justify-end');
+                avatar.classList.add('bg-primary', 'text-white');
+                bubble.classList.add('bg-primary', 'text-white', 'chat-bubble-right');
+                usernameSpan.textContent = translations[currentLang]["chat.you"] || '我';
+            } 
+            // 他人发送的消息
+            else {
+                messageDiv.classList.add('justify-start');
+                avatar.classList.add('bg-slate-600', 'text-white');
+                bubble.classList.add('bg-slate-700', 'text-white', 'chat-bubble-left');
+                usernameSpan.textContent = user;
+            }
+            
+            // 设置头像文字 (用户名首字母)
+            avatar.textContent = user.charAt(0).toUpperCase();
+            
+            // 组装消息元素
+            bubble.appendChild(usernameSpan);
+            bubble.appendChild(textSpan);
+            messageDiv.appendChild(avatar);
+            messageDiv.appendChild(bubble);
+            
+            // 添加到消息容器
+            messagesContainer.appendChild(messageDiv);
+            
+            // 滚动到底部
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        // 发送消息
+        function sendMessage() {
+            const text = messageInput.value.trim();
+            if (!text) return;
+            
+            // 添加到房间消息列表
+            if (!rooms[currentRoom]) {
+                rooms[currentRoom] = { users: [], messages: [] };
+            }
+            
+            rooms[currentRoom].messages.push({
+                user: currentUser,
+                text: text,
+                timestamp: new Date()
+            });
+            
+            // 显示消息
+            addMessage(currentUser, text);
+            
+            // 清空输入框
+            messageInput.value = '';
+        }
+
+        // 离开房间
+        function leaveRoom() {
+            if (currentRoom && rooms[currentRoom]) {
+                // 移除用户
+                const userIndex = rooms[currentRoom].users.indexOf(currentUser);
+                if (userIndex > -1) {
+                    rooms[currentRoom].users.splice(userIndex, 1);
+                }
+                
+                // 添加离开消息
+                addSystemMessage('system.left', { user: currentUser });
+            }
+            
+            // 重置状态
+            currentUser = '';
+            currentRoom = '';
+            
+            // 更新UI
+            chatPanel.classList.add('hidden');
+            loginPanel.classList.remove('hidden');
+            userInfo.classList.add('hidden');
+            userInfo.classList.remove('flex');
+            roomCodeInput.classList.add('hidden');
+            
+            showNotification('notifications.leave_room');
+        }
+
+        // 复制房间号
+        function copyRoomId() {
+            navigator.clipboard.writeText(currentRoom)
+                .then(() => {
+                    showNotification('notifications.copy_success');
+                })
+                .catch(err => {
+                    showNotification('notifications.copy_failed', true);
+                    console.error('复制失败: ', err);
+                });
+        }
+
+        // 事件监听
+        createRoomBtn.addEventListener('click', createRoom);
+        
+        joinRoomBtn.addEventListener('click', () => {
+            roomCodeInput.classList.remove('hidden');
+            roomCode.focus();
+        });
+        
+        cancelJoinBtn.addEventListener('click', () => {
+            roomCodeInput.classList.add('hidden');
+            roomCode.value = '';
+        });
+        
+        confirmJoinBtn.addEventListener('click', joinRoom);
+        
+        sendMessageBtn.addEventListener('click', sendMessage);
+        
+        messageInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+        
+        leaveRoomBtn.addEventListener('click', leaveRoom);
+        
+        copyRoomIdBtn.addEventListener('click', copyRoomId);
+        
+        // 语言切换
+        languageBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            languageDropdown.classList.toggle('hidden');
+        });
+        
+        // 点击其他地方关闭语言下拉菜单
+        document.addEventListener('click', () => {
+            languageDropdown.classList.add('hidden');
+        });
+        
+        // 选择语言
+        languageOptions.forEach(option => {
+            option.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const lang = option.getAttribute('data-lang');
+                updateLanguage(lang);
+                languageDropdown.classList.add('hidden');
+            });
+        });
+
+        // 模拟其他用户发送消息 (仅用于演示)
+        function simulateOtherUserMessage() {
+            if (currentRoom && rooms[currentRoom] && rooms[currentRoom].users.length > 1) {
+                // 随机选择一个其他用户
+                const otherUsers = rooms[currentRoom].users.filter(user => user !== currentUser);
+                if (otherUsers.length > 0) {
+                    const randomUser = otherUsers[Math.floor(Math.random() * otherUsers.length)];
+                    const messages = {
+                        "zh-CN": [
+                            "大家好啊！",
+                            "这个聊天工具真不错",
+                            "有人在吗？",
+                            "今天天气真好",
+                            "你们在聊什么呢？",
+                            "我刚加入这个房间",
+                            "谁知道什么时候更新呢？",
+                            "哈哈，太搞笑了"
+                        ],
+                        "zh-TW": [
+                            "大家好啊！",
+                            "這個聊天工具真不錯",
+                            "有人在嗎？",
+                            "今天天氣真好",
+                            "你們在聊什麼呢？",
+                            "我剛加入這個房間",
+                            "誰知道什麼時候更新呢？",
+                            "哈哈，太搞笑了"
+                        ],
+                        "en": [
+                            "Hello everyone!",
+                            "This chat tool is really good",
+                            "Is anyone there?",
+                            "The weather is nice today",
+                            "What are you talking about?",
+                            "I just joined this room",
+                            "Does anyone know when it will be updated?",
+                            "Haha, that's funny"
+                        ]
+                    };
+                    const randomMessage = messages[currentLang][Math.floor(Math.random() * messages[currentLang].length)];
+                    
+                    // 添加到消息列表
+                    rooms[currentRoom].messages.push({
+                        user: randomUser,
+                        text: randomMessage,
+                        timestamp: new Date()
+                    });
+                    
+                    // 显示消息
+                    setTimeout(() => {
+                        addMessage(randomUser, randomMessage);
+                    }, 3000 + Math.random() * 15000); // 3-18秒后显示
+                }
+            }
+        }
+
+        // 定时模拟其他用户消息
+        setInterval(simulateOtherUserMessage, 20000);
+        
+        // 初始化
+        updateLanguage(currentLang);
+    </script>
+</body>
+</html>
